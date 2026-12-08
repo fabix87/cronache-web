@@ -112,7 +112,7 @@ const Cloud = {
       h._updated = Date.now(); h._cloud = true;
       rows.push({ id: h.id, owner: this.user.id, party_id: h.partyId || null, data: h, updated_at: new Date().toISOString() });
     });
-    if (!rows.length) { this.setStatus('ok'); return; }
+    if (!rows.length) { this.setStatus(navigator.onLine ? 'ok' : 'offline'); return; }
     Store.save(App.heroes);
     const { error } = await this.sb.from('heroes').upsert(rows);
     if (error) {
