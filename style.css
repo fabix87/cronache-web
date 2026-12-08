@@ -863,3 +863,9 @@ input[type=number]::-webkit-inner-spin-button { opacity: .4; }
 .auth-emblem { display: block; width: 92px; height: 92px; margin: 0 auto 14px; border-radius: 22px;
   box-shadow: 0 10px 30px rgba(0,0,0,.6), 0 0 0 1px rgba(226,181,90,.35), 0 0 40px rgba(200,80,30,.25); }
 @media (max-height: 700px) { .auth-emblem { width: 64px; height: 64px; border-radius: 16px; margin-bottom: 8px; } }
+
+/* pulsante e istruzioni di installazione */
+.install-btn[hidden] { display: none !important; }
+.install-btn { border-color: rgba(226,181,90,.6); color: var(--gold-2); }
+.install-steps { margin: 10px 0 14px; padding-left: 1.3em; line-height: 1.7; }
+.install-steps .ico { font-family: var(--f-num); }

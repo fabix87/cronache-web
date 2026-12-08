@@ -207,6 +207,7 @@ const Auth = {
             </div>
             <div class="divider"><span>oppure</span></div>
             <button class="btn ghost sm" style="width:100%;color:var(--crimson);box-shadow:inset 0 0 0 1px rgba(123,31,22,.4)" onclick="Auth.local()">Continua senza account (solo su questo dispositivo)</button>
+            <div class="center" style="margin-top:12px">${Install.button()}</div>
           </div>
         </div>
       </section>

@@ -288,6 +288,7 @@ const Home = {
         </div>
       </section>
       <div class="account-bar">
+        ${Install.button()}
         ${Cloud.user ? `<span class="cloud-status ${Cloud.status}">${Cloud.statusLabel()}</span><button class="btn ghost sm" onclick="Auth.account()">✦ ${esc(Cloud.user.email)}</button>`
           : Cloud.enabled ? `<span class="cloud-status locale">${Cloud.statusLabel()}</span><button class="btn ghost sm" onclick="localStorage.removeItem(LOCAL_MODE_KEY);App.go('auth')">Accedi</button>` : ''}
       </div>
@@ -305,7 +306,7 @@ const Home = {
         <div class="tome-tips">
           <div class="tip parchment plain"><h4 class="rubric rubric-line">I · Crea</h4><p class="drop-cap">Scegli stirpe e vocazione sfogliando le illustrazioni del Manuale, distribuisci i punteggi, scegli background, abilità, equipaggiamento e incantesimi. Ogni passo si aggiorna in tempo reale nel ritratto a destra.</p></div>
           <div class="tip parchment plain"><h4 class="rubric rubric-line">II · Gioca</h4><p class="drop-cap">Durante la sessione la scheda diventa viva: infliggi danni e cure, consuma slot e risorse, segna le condizioni, aggiungi bottino e monete, lancia i dadi con un clic su caratteristiche, abilità e armi.</p></div>
-          <div class="tip parchment plain"><h4 class="rubric rubric-line">III · Condividi</h4><p class="drop-cap">Tutto resta salvato in questo browser. Usa Esporta e Importa per passare gli eroi tra i dispositivi degli amici o conservarne una copia di sicurezza.</p></div>
+          <div class="tip parchment plain"><h4 class="rubric rubric-line">III · Condividi</h4><p class="drop-cap">Con il tuo account gli eroi si salvano online e li ritrovi su ogni dispositivo. Fonda una compagnia e manda il codice d’invito agli amici: vedrete gli eroi di tutto il gruppo. Esporta e Importa restano per le copie di sicurezza.</p></div>
         </div>
       </div>
     </div>`;
