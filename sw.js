@@ -3,7 +3,7 @@
 // - Librerie e font esterni: la copia, aggiornata in sottofondo.
 // - Immagini (img/): solo dalla copia "arte", riempita dall'app dopo l'accesso (archivio privato).
 // - L'archivio online (Supabase) non passa di qui.
-const CACHE = "cronache-app-20261208-111406";
+const CACHE = "cronache-app-20261208-111500";
 const ART = "cronache-arte-v1";
 const CORE = [
   "./", "index.html", "style.css", "data.js", "config.js", "cloud.js", "art.js", "install.js", "app.js",
