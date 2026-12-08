@@ -41,3 +41,49 @@ const Install = {
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); Install.deferred = e; Install.refresh(); });
 window.addEventListener('appinstalled', () => { Install.deferred = null; Install.refresh(); if (typeof App !== 'undefined') App.toast('Cronache installata: la trovi tra le tue app'); });
+
+/* =========================================================
+   "Condividi": manda il link dell'app (e, dalla compagnia,
+   anche il codice d'invito) agli amici.
+   Sul telefono apre il menu di condivisione del sistema
+   (WhatsApp, Telegram, Messaggi…); altrove mostra le scelte.
+   ========================================================= */
+const Share = {
+  URL: 'https://fabix87.github.io/cronache-web/',
+
+  button(label = 'Condividi') { return `<button class="btn ghost sm share-btn" onclick="Share.app()">↗ ${label}</button>`; },
+
+  app() {
+    this.send('Cronache del Tavolo',
+      `⚔️ Ti invito su Cronache del Tavolo, la nostra app per le schede di D&D!\n\n1. Apri il link\n2. Iscriviti con email e password\n3. Tocca «Installa l’app» (su iPhone: Condividi → Aggiungi alla schermata Home)`);
+  },
+  party(name, code) {
+    this.send(`Compagnia «${name}»`,
+      `⚔️ Unisciti alla compagnia «${name}» su Cronache del Tavolo!\n\n1. Apri il link e iscriviti\n2. In «Le Compagnie» tocca «Unisciti con un codice»\n3. Codice d’invito: ${code}\n4. Crea il tuo eroe e, nella sua scheda (Personaggio → Compagnia), scegli «${name}»`);
+  },
+
+  async send(title, text) {
+    if (navigator.share) {
+      try { await navigator.share({ title, text, url: this.URL }); return; }
+      catch (e) { if (e.name === 'AbortError') return; } // chiuso dall'utente: niente altro
+    }
+    this.modal(text);
+  },
+  modal(text) {
+    const full = `${text}\n\n${this.URL}`, enc = encodeURIComponent(full);
+    App.modal(`<h3>↗ Condividi con gli amici</h3>
+      <p class="small muted">Questo è il messaggio che riceveranno:</p>
+      <div class="share-preview">${esc(full).replace(/\n/g, '<br>')}</div>
+      <div class="share-grid">
+        <a class="btn gold" href="https://wa.me/?text=${enc}" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="btn gold" href="https://t.me/share/url?url=${encodeURIComponent(this.URL)}&text=${encodeURIComponent(text)}" target="_blank" rel="noopener">Telegram</a>
+        <a class="btn gold" href="mailto:?subject=${encodeURIComponent('Cronache del Tavolo')}&body=${enc}">Email</a>
+        <button class="btn gold" onclick="Share.copy(${esc(JSON.stringify(full))})">Copia messaggio</button>
+      </div>
+      <div class="actions"><button class="btn ink" onclick="App.closeModal()">Chiudi</button></div>`);
+  },
+  async copy(t) {
+    try { await navigator.clipboard.writeText(t); App.toast('Messaggio copiato: incollalo nella chat del gruppo'); }
+    catch { App.toast('Copia non riuscita: tieni premuto sul testo per copiarlo'); }
+  },
+};

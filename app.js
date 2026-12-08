@@ -319,6 +319,7 @@ const Home = {
       </section>
       <div class="account-bar">
         ${Install.button()}
+        ${Share.button()}
         ${Cloud.user ? `<span class="cloud-status ${Cloud.status}">${Cloud.statusLabel()}</span><button class="btn ghost sm" onclick="Auth.account()">✦ ${esc(Cloud.user.email)}</button>`
           : Cloud.enabled ? `<span class="cloud-status locale">${Cloud.statusLabel()}</span><button class="btn ghost sm" onclick="localStorage.removeItem(LOCAL_MODE_KEY);App.go('auth')">Accedi</button>` : ''}
       </div>

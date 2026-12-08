@@ -923,3 +923,8 @@ input[type=number]::-webkit-inner-spin-button { opacity: .4; }
 @media (max-width: 420px) { .manual-rolls { grid-template-columns: repeat(2, 1fr); } }
 /* caratteristiche nella creazione: due colonne su telefono (tre tagliavano "Costituzione") */
 @media (max-width: 520px) { .abil-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+
+/* condivisione */
+.share-preview { background: rgba(255,250,235,.55); border: 1px dashed rgba(122,100,80,.45); border-radius: 6px; padding: 12px 14px; font-size: .92em; line-height: 1.5; margin: 6px 0 16px; word-break: break-word; }
+.share-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.share-grid .btn { display: flex; align-items: center; text-align: center; justify-content: center; text-decoration: none; }

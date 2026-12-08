@@ -415,6 +415,7 @@ const Party = {
           <div class="row" style="margin-top:14px">
             <span class="tag" style="font-size:.9em">Codice d’invito: <b class="code" style="color:#fff">${esc(p.code)}</b></span>
             <button class="btn sm" onclick="navigator.clipboard?.writeText('${esc(p.code)}');App.toast('Codice copiato')">Copia codice</button>
+            <button class="btn gold sm" onclick="Share.party(${esc(JSON.stringify(p.name))}, '${esc(p.code)}')">↗ Invita gli amici</button>
           </div>
         </div>
         <div class="banner-level"><div class="big" style="font-size:2.4em">⚑</div></div>
