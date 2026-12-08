@@ -8,6 +8,12 @@ const DRAFT_KEY = 'cronache_bozza_v1';
 
 /* ---------------- utilità ---------------- */
 const $ = s => document.querySelector(s);
+/* risultato di un dado fisico scritto a mano: intero tra min e max, altrimenti avviso */
+const readDie = (sel, max, min = 1) => {
+  const el = document.querySelector(sel), v = parseInt(el?.value);
+  if (!Number.isInteger(v) || v < min || v > max) { App.toast(`Scrivi il risultato del dado: un numero da ${min} a ${max}`); el?.focus(); return null; }
+  return v;
+};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const modOf = s => Math.floor((s - 10) / 2);
@@ -595,8 +601,8 @@ const Creator = {
     let top = '';
     if (dr.method === 'point') { const left = 27 - D.pointsSpent(); top = `<div class="pool">Punti rimasti <b style="color:${left < 0 ? '#e66' : 'inherit'}">${left}</b> / 27</div>`; }
     if (dr.method === 'array') top = `<div class="pool">Assegna i valori <b>15 · 14 · 13 · 12 · 10 · 8</b></div>`;
-    if (dr.method === 'roll') top = `<div class="row" style="margin-bottom:14px"><button class="btn gold" onclick="Creator.rollStats()">${D20('#2a1608').replace('<svg', '<svg width="22" height="22" style="vertical-align:middle;margin-right:6px"')} ${dr.rolls.length ? 'Ritira tutto' : 'Tira 4d6 ×6'}</button><span class="muted small" style="color:var(--parch-3)">Si tirano 4d6 e si scarta il più basso, sei volte.</span></div>
-      ${dr.rolls.length ? `<div class="dice-pool">${dr.rolls.map((r, i) => { const used = Object.values(dr.rollAssign).includes(i); return `<div class="rolled ${App._justRolled ? 'anim' : ''} ${used ? 'used' : ''}"><div class="v">${r.v}</div><div class="dd">${r.dice.map((x, j) => j === r.drop ? `<s>${x}</s>` : x).join(' ')}</div></div>`; }).join('')}</div>` : ''}`;
+    if (dr.method === 'roll') top = `<div class="row" style="margin-bottom:14px"><button class="btn gold" onclick="Creator.rollStats()">${D20('#2a1608').replace('<svg', '<svg width="22" height="22" style="vertical-align:middle;margin-right:6px"')} ${dr.rolls.length ? 'Ritira tutto' : 'Tira 4d6 ×6'}</button><button class="btn ink" onclick="Creator.manualRolls()">✎ Ho tirato io</button><span class="muted small" style="color:var(--parch-3)">Si tirano 4d6 e si scarta il più basso, sei volte.</span></div>
+      ${dr.rolls.length ? `<div class="dice-pool">${dr.rolls.map((r, i) => { const used = Object.values(dr.rollAssign).includes(i); return `<div class="rolled ${App._justRolled ? 'anim' : ''} ${used ? 'used' : ''}"><div class="v">${r.v}</div><div class="dd">${r.manual ? 'a mano' : r.dice.map((x, j) => j === r.drop ? `<s>${x}</s>` : x).join(' ')}</div></div>`; }).join('')}</div>` : ''}`;
     const cards = ABILITIES.map(a => {
       const base = D.base(a.id), bonus = rb[a.id] || 0, tot = base == null ? null : base + bonus;
       let ctrl = '';
@@ -622,6 +628,19 @@ const Creator = {
   pb(ab, delta) { const b = App.draft.base; const nv = clamp(b[ab] + delta, 8, 15); const tmp = { ...b, [ab]: nv }; if (ABILITIES.reduce((t, a) => t + POINT_BUY_COST[tmp[a.id]], 0) > 27) { App.toast('Punti insufficienti'); return; } b[ab] = nv; saveDraft(); App.render(); },
   assignArr(ab, v) { App.draft.arrayAssign[ab] = v === '' ? null : Number(v); saveDraft(); App.render(); },
   assignRoll(ab, v) { App.draft.rollAssign[ab] = v === '' ? null : Number(v); saveDraft(); App.render(); },
+  manualRolls() {
+    const cur = App.draft.rolls || [];
+    App.modal(`<h3>✎ I tuoi tiri</h3><p class="drop-cap">Tira <b>4d6</b> sei volte con i dadi veri: per ogni tiro scarta il dado più basso e somma gli altri tre. Scrivi qui i sei totali (da 3 a 18), poi li assegnerai alle caratteristiche.</p>
+      <div class="manual-rolls">${[0, 1, 2, 3, 4, 5].map(i => `<div class="field"><label>Tiro ${i + 1}</label><input type="number" inputmode="numeric" min="3" max="18" id="mr${i}" value="${cur[i]?.v ?? ''}"></div>`).join('')}</div>
+      <div class="actions"><button class="btn ink" onclick="App.closeModal()">Annulla</button><button class="btn gold" onclick="Creator.saveManualRolls()">Usa questi valori</button></div>`);
+    setTimeout(() => $('#mr0')?.focus(), 50);
+  },
+  saveManualRolls() {
+    const vals = [];
+    for (let i = 0; i < 6; i++) { const v = readDie('#mr' + i, 18, 3); if (v == null) return; vals.push(v); }
+    App.draft.rolls = vals.map(v => ({ v, dice: [], drop: -1, manual: true }));
+    App.draft.rollAssign = {}; saveDraft(); App.closeModal(); App.render();
+  },
   rollStats() {
     App.draft.rolls = Array.from({ length: 6 }, () => { const dice = [d(6), d(6), d(6), d(6)]; const min = Math.min(...dice); const drop = dice.indexOf(min); return { dice, drop, v: dice.reduce((a, b) => a + b) - min }; });
     App.draft.rollAssign = {}; saveDraft(); App._justRolled = true; App.render(); App._justRolled = false;
@@ -981,6 +1000,7 @@ const Sheet = {
           <div class="grp"><span>SUCCESSI</span>${[1, 2, 3].map(i => `<div class="pip ok ${c.death.s >= i ? 'on' : ''}" onclick="Sheet.death('s',${i})"></div>`).join('')}</div>
           <div class="grp"><span>FALLIMENTI</span>${[1, 2, 3].map(i => `<div class="pip ko ${c.death.f >= i ? 'on' : ''}" onclick="Sheet.death('f',${i})"></div>`).join('')}</div>
           <button class="btn sm" onclick="Sheet.deathRoll()">Tira TS contro morte</button>
+          <div class="manual-die"><label>✎ Ho tirato io il d20:</label><input type="number" inputmode="numeric" min="1" max="20" id="death-man" placeholder="1–20"><button class="btn sm" onclick="const v = readDie('#death-man', 20); if (v != null) Sheet.deathRoll(v)">Segna</button></div>
         </div>` : ''}
       </div>
       <div class="quick-box parchment corners">
@@ -1019,13 +1039,14 @@ const Sheet = {
       <div class="actions"><button class="btn ink" onclick="App.closeModal()">Annulla</button><button class="btn primary" onclick="Sheet.mutate(c=>{c.hp.max=Math.max(1,parseInt($('#mhp').value)||1);c.hp.cur=Math.min(c.hp.cur,c.hp.max)});App.closeModal()">Salva</button></div>`);
   },
   death(k, i) { this.mutate(c => { c.death[k] = c.death[k] === i ? i - 1 : i; if (c.death.s >= 3) { App.toast('Stabilizzato!'); } if (c.death.f >= 3) App.toast('L’eroe è caduto…'); }); },
-  deathRoll() {
-    const v = d(20); const c = App.hero();
+  deathRoll(manual) {
+    const v = manual ?? d(20); const c = App.hero();
     if (v === 20) { c.hp.cur = 1; c.death = { s: 0, f: 0 }; App.toast('20 naturale! Torni in piedi con 1 PF'); }
     else if (v === 1) c.death.f = Math.min(3, c.death.f + 2);
     else if (v >= 10) c.death.s = Math.min(3, c.death.s + 1);
     else c.death.f = Math.min(3, c.death.f + 1);
-    Dice.show('TS contro morte', v, `d20 → ${v}${v >= 10 ? ' · successo' : ' · fallimento'}`, v === 20, v === 1);
+    if (manual == null) Dice.show('TS contro morte', v, `d20 → ${v}${v >= 10 ? ' · successo' : ' · fallimento'}`, v === 20, v === 1);
+    else if (v !== 20) App.toast(`TS contro morte: ${v} · ${v === 1 ? 'due fallimenti' : v >= 10 ? 'successo' : 'fallimento'}`);
     App.commit();
   },
   addXp() { const v = parseInt($('#xpadd').value); if (!v) return; this.mutate(c => { c.xp = Math.max(0, c.xp + v); }); App.toast(`+${v} punti esperienza`); },
@@ -1039,16 +1060,19 @@ const Sheet = {
     const c = App.hero(), left = c.level - c.hdUsed;
     App.modal(`<h3>☾ Riposo breve</h3><p class="drop-cap">Un’ora di sosta: bende, una pipa, un sorso d’acqua. Puoi spendere Dadi Vita per recuperare punti ferita (d${R.hitDie(c)} ${sgn(R.mod(c, 'cos'))} ciascuno).</p>
       <p>Dadi Vita disponibili: <b>${left}</b> · PF attuali <b id="sr-hp">${c.hp.cur}</b> / ${c.hp.max}</p>
-      <div class="row"><button class="btn heal" ${left ? '' : 'disabled'} id="sr-btn" onclick="Sheet.spendHd()">Spendi un Dado Vita</button><span id="sr-log" class="muted"></span></div>
+      <div class="row"><button class="btn heal" ${left ? '' : 'disabled'} id="sr-btn" onclick="Sheet.spendHd()">Tira e spendi un Dado Vita</button><span id="sr-log" class="muted"></span></div>
+      <div class="manual-die"><label>✎ Ho tirato io il d${R.hitDie(c)}:</label><input type="number" inputmode="numeric" min="1" max="${R.hitDie(c)}" id="sr-man" placeholder="1–${R.hitDie(c)}"><button class="btn heal sm" id="sr-man-btn" ${left ? '' : 'disabled'} onclick="Sheet.spendHd(true)">Spendi</button></div>
       <p class="small muted" style="margin-top:14px">Terminando il riposo si ricaricano le risorse «per riposo breve»${c.cls === 'warlock' ? ' e gli slot del patto' : ''}.</p>
       <div class="actions"><button class="btn ink" onclick="App.closeModal()">Annulla</button><button class="btn primary" onclick="Sheet.endShortRest()">Termina il riposo</button></div>`);
   },
-  spendHd() {
+  spendHd(manual = false) {
     const c = App.hero(); if (c.hdUsed >= c.level) return;
-    const roll = d(R.hitDie(c)), gain = Math.max(1, roll + R.mod(c, 'cos'));
+    const roll = manual ? readDie('#sr-man', R.hitDie(c)) : d(R.hitDie(c)); if (roll == null) return;
+    const gain = Math.max(1, roll + R.mod(c, 'cos'));
     c.hdUsed++; c.hp.cur = Math.min(c.hp.max, c.hp.cur + gain); App.save();
-    $('#sr-hp').textContent = c.hp.cur; $('#sr-log').textContent = `d${R.hitDie(c)} → ${roll}, +${gain} PF`;
-    if (c.hdUsed >= c.level) $('#sr-btn').disabled = true;
+    $('#sr-hp').textContent = c.hp.cur; $('#sr-log').textContent = `d${R.hitDie(c)} → ${roll}${manual ? ' (tuo)' : ''}, +${gain} PF`;
+    if (manual) $('#sr-man').value = '';
+    if (c.hdUsed >= c.level) { $('#sr-btn').disabled = true; $('#sr-man-btn').disabled = true; }
   },
   endShortRest() {
     this.mutate(c => { R.resources(c).forEach(r => { if (r.reset === 'breve') c.res[r.id] = 0; }); });
@@ -1388,6 +1412,7 @@ const Sheet = {
     App.modal(`<div class="levelup-burst"><div class="eyebrow" style="color:var(--gold-dark)">${esc(c.name)} raggiunge il</div><div class="n">${nl}° livello</div></div>
       <h4 class="rubric rubric-line">Punti ferita</h4>
       <div class="row"><button class="btn ink" id="lv-avg" onclick="Sheet.lvHp(${avg})">Media: ${avg} ${sgn(con + extra)}</button><button class="btn gold" onclick="Sheet.lvHp(Math.max(1,${'d(' + hd + ')'}),true)">Tira d${hd}</button><span id="lv-hp" style="font-family:var(--f-num);font-size:1.4em"></span></div>
+      <div class="manual-die"><label>✎ Ho tirato io il d${hd}:</label><input type="number" inputmode="numeric" min="1" max="${hd}" id="lv-man" placeholder="1–${hd}"><button class="btn gold sm" onclick="const v = readDie('#lv-man', ${hd}); if (v != null) Sheet.lvHp(v, 'mano')">Usa</button></div>
       ${feats.length ? `<h4 class="rubric rubric-line" style="margin-top:18px">Nuovi privilegi</h4>${feats.map(([n, t]) => `<div class="feature"><div class="t">${n}</div>${t ? `<div class="d">${t}</div>` : ''}</div>`).join('')}` : ''}
       ${spellNote}
       ${sub ? `<h4 class="rubric rubric-line" style="margin-top:18px">${cl.subclassLabel}</h4><select id="lv-sub" style="width:100%">${cl.subclasses.map(x => `<option>${x}</option>`).join('')}</select>` : ''}
@@ -1400,7 +1425,7 @@ const Sheet = {
   lvHp(v, rolled) {
     const c = App.hero(), con = R.mod(c, 'cos') + (R.sub(c)?.hpPerLevel || 0);
     App._lv.hp = Math.max(1, v + con);
-    $('#lv-hp').textContent = `${rolled ? '🎲 ' + v + ' → ' : ''}+${App._lv.hp} PF`;
+    $('#lv-hp').textContent = `${rolled ? (rolled === 'mano' ? '✎ ' : '🎲 ') + v + ' → ' : ''}+${App._lv.hp} PF`;
   },
   lvAsi(ab) {
     const L = App._lv, tot = Object.values(L.asi).reduce((a, b) => a + b, 0);

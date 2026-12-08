@@ -912,3 +912,14 @@ input[type=number]::-webkit-inner-spin-button { opacity: .4; }
   /* compagnia: pulsanti finali uno sotto l'altro */
   .party-actions .btn { flex: 1 1 100%; }
 }
+
+/* dadi fisici: campo "Ho tirato io" */
+.manual-die { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(122,100,80,.35); }
+.manual-die label { font-family: var(--f-head); font-size: .78em; letter-spacing: .04em; color: var(--ink-soft); }
+.manual-die input { width: 78px; font-family: var(--f-num); font-size: 1.1em; text-align: center; padding: 5px 6px; }
+.death .manual-die { flex-basis: 100%; }
+.manual-rolls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 6px 0 4px; }
+.manual-rolls input { font-family: var(--f-num); font-size: 1.25em; text-align: center; }
+@media (max-width: 420px) { .manual-rolls { grid-template-columns: repeat(2, 1fr); } }
+/* caratteristiche nella creazione: due colonne su telefono (tre tagliavano "Costituzione") */
+@media (max-width: 520px) { .abil-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
