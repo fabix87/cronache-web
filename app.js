@@ -184,14 +184,38 @@ const App = {
   hero() { return this.heroes.find(h => h.id === this.currentId); },
   commit(rerender = true) { this.save(); if (rerender) this.render(); },
 
-  go(view, id) {
+  /* navigazione: ogni cambio di schermata entra nella cronologia del browser,
+     così funzionano il tasto "indietro" dell'app, quello del telefono e lo swipe su iPhone */
+  depth: 0,
+  navState() { return { view: this.view, id: this.currentId, party: typeof Party !== 'undefined' ? Party.current : null }; },
+  go(view, id, fromHistory = false) {
+    const same = this.view === view && (id === undefined || id === this.currentId);
     this.view = view; if (id !== undefined) this.currentId = id;
+    if (!fromHistory && !same && !['auth', 'loading'].includes(view)) { history.pushState(this.navState(), ''); this.depth++; }
     window.scrollTo({ top: 0 });
     this.render();
+  },
+  back() {
+    if ($('#modal')) { this.closeModal(); return; }
+    if (this.view === 'create' && App.draft?.step > 0) { Creator.prev(); return; }
+    if (this.depth > 0) history.back(); else this.go('home');
+  },
+  onPop(state) {
+    // finestra aperta o creazione a metà: "indietro" agisce lì e la pagina resta
+    if ($('#modal')) { this.closeModal(); history.pushState(this.navState(), ''); return; }
+    if (this.view === 'create' && App.draft?.step > 0) { Creator.prev(); history.pushState(this.navState(), ''); return; }
+    this.depth = Math.max(0, this.depth - 1);
+    const st = state || { view: 'home' };
+    if (['auth', 'loading'].includes(this.view)) return;
+    if (st.view === 'party' && st.party && typeof Party !== 'undefined') { Party.open(st.party, true); return; }
+    if (st.view === 'sheet' && !this.heroes.some(h => h.id === st.id)) { this.go('home', undefined, true); return; }
+    if (st.view === 'create') { App.draft = loadDraft() || newDraft(); }
+    this.go(st.view || 'home', st.id, true);
   },
 
   render() {
     const root = $('#app');
+    document.body.dataset.view = this.view;
     if (this.view === 'loading') { root.innerHTML = `<div class="home-hero" style="height:100vh"><div class="bgimg" style="background-image:url('img/bg_taverna.jpg')"></div><div class="home-title"><h1 class="title-deco" style="font-size:48px">Cronache del Tavolo</h1><div class="sub">Apertura del registro…</div></div></div>`; return; }
     if (this.view === 'auth') { root.innerHTML = Auth.render(); return; }
     if (this.view === 'home') root.innerHTML = Home.render();
@@ -892,14 +916,17 @@ const Sheet = {
     if (!tabs.some(t => t[0] === App.tab)) App.tab = 'combattimento';
     return `
     <div class="topbar">
+      <button class="back-btn" onclick="App.back()" aria-label="Indietro">‹</button>
       <h1 class="title-deco brand" onclick="App.go('home')">Cronache del Tavolo</h1>
       <div class="grow"></div>
       ${Cloud.user ? `<span class="cloud-status ${Cloud.status}">${Cloud.statusLabel()}</span>` : ''}
-      ${c.partyId && Cloud.partyName(c.partyId) ? `<button class="btn ghost sm" onclick="Party.open('${c.partyId}')">⚑ ${esc(Cloud.partyName(c.partyId))}</button>` : ''}
-      <button class="btn ghost sm" onclick="Sheet.shortRest()">☾ Riposo breve</button>
-      <button class="btn ghost sm" onclick="Sheet.longRest()">✶ Riposo lungo</button>
-      <button class="btn ghost sm" onclick="App.exportOne('${c.id}')">Esporta</button>
-      <button class="btn ghost sm" onclick="App.go('home')">Taverna</button>
+      <div class="tb-actions">
+        ${c.partyId && Cloud.partyName(c.partyId) ? `<button class="btn ghost sm" onclick="Party.open('${c.partyId}')">⚑ ${esc(Cloud.partyName(c.partyId))}</button>` : ''}
+        <button class="btn ghost sm" onclick="Sheet.shortRest()">☾ <span class="wide">Riposo </span>breve</button>
+        <button class="btn ghost sm" onclick="Sheet.longRest()">✶ <span class="wide">Riposo </span>lungo</button>
+        <button class="btn ghost sm" onclick="App.exportOne('${c.id}')">Esporta</button>
+        <button class="btn ghost sm wide-only" onclick="App.go('home')">Taverna</button>
+      </div>
     </div>
     <div class="sheet-wrap">
       <section class="sheet-banner">
@@ -1465,6 +1492,8 @@ const Dice = {
 
 /* avvio */
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#modal')) App.closeModal(); else if (App.tray.open) Dice.toggle(); } });
+history.replaceState({ view: 'home' }, '');
+window.addEventListener('popstate', e => App.onPop(e.state));
 (async () => {
   const cloudOn = await Cloud.init();
   if (cloudOn) { App.view = 'loading'; App.render(); } // poi decide onAuthStateChange

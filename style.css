@@ -163,7 +163,7 @@ input[type=number]::-webkit-inner-spin-button { opacity: .4; }
   min-height: 100vh; position: relative; overflow: hidden;
 }
 .home-hero {
-  position: relative; height: 62vh; min-height: 420px;
+  position: relative; height: 62vh; min-height: 420px; overflow: hidden; /* l'illustrazione ingrandita non sborda sotto */
   display: grid; place-items: center; text-align: center;
   background: var(--night);
 }
@@ -870,3 +870,45 @@ input[type=number]::-webkit-inner-spin-button { opacity: .4; }
 .install-btn { border-color: rgba(226,181,90,.6); color: var(--gold-2); }
 .install-steps { margin: 10px 0 14px; padding-left: 1.3em; line-height: 1.7; }
 .install-steps .ico { font-family: var(--f-num); }
+
+/* ======================================================
+   NAVIGAZIONE "INDIETRO" E ADATTAMENTO TELEFONO
+   ====================================================== */
+.back-btn {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; padding: 0 0 3px;
+  font: 600 26px/1 var(--f-body); color: var(--gold-2); background: rgba(0,0,0,.35);
+  border: 1px solid rgba(201,162,74,.45); display: grid; place-items: center; transition: background .2s, transform .2s;
+}
+.back-btn:hover { background: rgba(201,162,74,.18); transform: translateX(-2px); }
+.tb-actions { display: flex; gap: 10px; align-items: center; }
+
+@media (max-width: 800px) {
+  /* barra in alto: prima riga indietro + titolo, seconda riga le azioni (niente più pulsanti nascosti a destra) */
+  .topbar { flex-wrap: wrap; overflow-x: visible; row-gap: 8px; padding: 8px 10px 10px; }
+  .topbar .brand { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .cloud-status { font-size: .58em; padding: 3px 8px; }
+  .tb-actions { flex-basis: 100%; flex-wrap: wrap; gap: 6px; }
+  .tb-actions .btn { flex: 1 1 auto; justify-content: center; text-align: center; padding: 7px 8px; font-size: .66em; }
+  .topbar .wide, .topbar .wide-only { display: none; }
+
+  /* titoli di sezione con pulsanti: vanno a capo invece di uscire dallo schermo */
+  .section-title { flex-wrap: wrap; align-items: center; row-gap: 10px; }
+  .section-title h2 { font-size: 1.35em; }
+  .section-title .line { min-width: 24px; }
+  .section-title .btn, .section-title select { flex: 1 1 auto; text-align: center; justify-content: center; }
+
+  /* colonne affiancate forzate nel codice: su telefono una sola colonna */
+  .two-col, .three-col { grid-template-columns: 1fr !important; gap: 22px; }
+
+  /* pulsante dei dadi più piccolo, e sopra la barra Indietro/Avanti nella creazione */
+  .dice-fab { width: 56px; height: 56px; right: 14px; bottom: 14px; }
+  .dice-fab svg { width: 30px; height: 30px; }
+  body[data-view="create"] .dice-fab { bottom: 84px; }
+
+  /* scheda vuota "Nuovo avventuriero": bassa, non mezzo schermo */
+  .new-card { height: 130px; }
+  .new-card .plus { font-size: 2.2em; }
+
+  /* compagnia: pulsanti finali uno sotto l'altro */
+  .party-actions .btn { flex: 1 1 100%; }
+}

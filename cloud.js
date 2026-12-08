@@ -170,7 +170,13 @@ const Cloud = {
     if (!this.user) return;
     const key = 'cronache_compagnie:' + this.user.id;
     const { data, error } = await this.sb.from('parties').select('id,name,code,owner,created_at').order('created_at');
-    if (!error) { this.parties = data; localStorage.setItem(key, JSON.stringify(data)); return; }
+    if (!error) {
+      this.parties = data; localStorage.setItem(key, JSON.stringify(data));
+      const ids = new Set(data.map(p => p.id));
+      const orphan = App.heroes.filter(h => h.partyId && !ids.has(h.partyId));
+      if (orphan.length) { orphan.forEach(h => { h.partyId = null; }); App.save(); }
+      return;
+    }
     try { this.parties = JSON.parse(localStorage.getItem(key)) || []; } catch { this.parties = []; }
   },
   async createParty(name) {
@@ -191,10 +197,17 @@ const Cloud = {
     await this.loadParties();
   },
   async deleteParty(id) {
-    const { error } = await this.sb.from('parties').delete().eq('id', id).eq('owner', this.user.id);
-    if (error) { App.toast(this.errMsg(error)); return; }
+    const { data, error } = await this.sb.from('parties').delete().eq('id', id).eq('owner', this.user.id).select('id');
+    if (error) { App.toast(this.errMsg(error)); return false; }
+    if (!data?.length) { App.toast('Solo il fondatore può eliminare la compagnia'); return false; }
     App.heroes.forEach(h => { if (h.partyId === id) h.partyId = null; });
-    await this.loadParties();
+    App.save(); await this.loadParties(); return true;
+  },
+  async disbandParty(id) {
+    const { data, error } = await this.sb.rpc('disband_party', { p_id: id });
+    if (error) { App.toast(this.errMsg(error)); return null; }
+    App.heroes.forEach(h => { if (h.partyId === id) h.partyId = null; });
+    App.save(); await this.loadParties(); return data;
   },
   async partyHeroes(id) {
     const { data, error } = await this.sb.from('heroes').select('id,owner,data,updated_at').eq('party_id', id);
@@ -346,9 +359,11 @@ const Party = {
     const p = await Cloud.joinParty(c); if (!p) return;
     App.closeModal(); App.toast(`Benvenuto in ${p.name}!`); this.open(p.id);
   },
-  async open(id) {
+  async open(id, fromHistory = false) {
+    const changed = this.current !== id;
     this.current = id; this.heroes = Cloud.partyCache[id] || [];
-    App.go('party');
+    if (changed && App.view === 'party' && !fromHistory) App.view = 'home'; // da una compagnia all'altra: nuova voce in cronologia
+    App.go('party', undefined, fromHistory);
     await this.refresh();
     clearInterval(Cloud.partyTimer);
     Cloud.partyTimer = setInterval(() => { if (App.view === 'party' && !document.hidden) this.refresh(true); else if (App.view !== 'party') clearInterval(Cloud.partyTimer); }, 10000);
@@ -381,11 +396,14 @@ const Party = {
     const mineAvail = App.heroes.filter(h => h.partyId !== p.id);
     return `
     <div class="topbar">
+      <button class="back-btn" onclick="App.back()" aria-label="Indietro">‹</button>
       <h1 class="title-deco brand" onclick="App.go('home')">Cronache del Tavolo</h1>
       <div class="grow"></div>
       <span class="cloud-status ${Cloud.status}">${Cloud.statusLabel()}</span>
-      <button class="btn ghost sm" onclick="Party.refresh()">↻ Aggiorna</button>
-      <button class="btn ghost sm" onclick="App.go('home')">Taverna</button>
+      <div class="tb-actions">
+        <button class="btn ghost sm" onclick="Party.refresh()">↻ Aggiorna</button>
+        <button class="btn ghost sm wide-only" onclick="App.go('home')">Taverna</button>
+      </div>
     </div>
     <div class="sheet-wrap">
       <section class="sheet-banner" style="grid-template-columns:1fr auto">
@@ -410,8 +428,10 @@ const Party = {
       <div class="divider" style="margin-top:40px"><span>✦ ✦ ✦</span></div>
       <div class="row" style="justify-content:center">
         ${App.heroes.some(h => h.partyId === p.id) ? `<button class="btn ink sm" onclick="Party.removeMine()">Ritira i miei eroi</button>` : ''}
-        ${isOwner ? `<button class="btn primary sm" onclick="Party.confirmDelete()">Sciogli la compagnia</button>` : `<button class="btn primary sm" onclick="Party.confirmLeave()">Lascia la compagnia</button>`}
+        ${isOwner ? `<button class="btn ink sm" onclick="Party.confirmDisband()">Sciogli la compagnia</button>
+          <button class="btn primary sm" onclick="Party.confirmDelete()">✕ Elimina la compagnia</button>` : `<button class="btn primary sm" onclick="Party.confirmLeave()">Lascia la compagnia</button>`}
       </div>
+      ${isOwner ? `<p class="center small muted" style="margin-top:10px"><i>Sciogliere</i> allontana tutti i membri e cambia il codice d’invito; <i>eliminare</i> cancella la compagnia per sempre.</p>` : ''}
     </div>`;
   },
   addHero() {
@@ -429,8 +449,18 @@ const Party = {
     App.modal(`<h3>Lasciare la compagnia?</h3><p>I tuoi eroi verranno ritirati e non vedrai più quelli degli altri. Potrai rientrare con il codice.</p>
       <div class="actions"><button class="btn ink" onclick="App.closeModal()">Annulla</button><button class="btn primary" onclick="App.closeModal();Cloud.leaveParty('${this.current}').then(()=>App.go('home'))">Lascia</button></div>`);
   },
+  confirmDisband() {
+    App.modal(`<h3>Sciogliere la compagnia?</h3><p>Tutti gli altri membri vengono allontanati e tutti gli eroi ritirati (non vengono cancellati). La compagnia resta tua, con un <b>nuovo codice d’invito</b>: il vecchio non funzionerà più.</p>
+      <div class="actions"><button class="btn ink" onclick="App.closeModal()">Annulla</button><button class="btn gold" onclick="App.closeModal();Party.disband()">Sciogli</button></div>`);
+  },
+  async disband() {
+    const p = await Cloud.disbandParty(this.current);
+    if (p) { App.toast('Compagnia sciolta · nuovo codice ' + p.code); this.refresh(); }
+  },
   confirmDelete() {
-    App.modal(`<h3>Sciogliere la compagnia?</h3><p>La compagnia verrà eliminata per tutti. Gli eroi non vengono cancellati: tornano semplicemente senza compagnia.</p>
-      <div class="actions"><button class="btn ink" onclick="App.closeModal()">Annulla</button><button class="btn primary" onclick="App.closeModal();Cloud.deleteParty('${this.current}').then(()=>App.go('home'))">Sciogli</button></div>`);
+    const p = Cloud.parties.find(x => x.id === this.current); if (!p) return;
+    App.modal(`<h3>Eliminare la compagnia?</h3><p class="drop-cap">La compagnia <b>${esc(p.name)}</b> verrà cancellata <b>per sempre</b>, per tutti i membri, insieme al suo codice d’invito. Gli eroi non vengono cancellati: tornano senza compagnia.</p>
+      <div class="field"><label>Per confermare scrivi il nome della compagnia</label><input type="text" id="del-name" autocomplete="off" oninput="document.getElementById('del-ok').disabled = this.value.trim().toLowerCase() !== ${esc(JSON.stringify(p.name.trim().toLowerCase()))}"></div>
+      <div class="actions"><button class="btn ink" onclick="App.closeModal()">Annulla</button><button class="btn primary" id="del-ok" disabled onclick="App.closeModal();Cloud.deleteParty('${this.current}').then(ok=>{ if (ok) { App.toast('Compagnia eliminata'); App.go('home'); } })">Elimina per sempre</button></div>`);
   },
 };
