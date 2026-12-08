@@ -27,7 +27,8 @@ const Cloud = {
       }
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.user) this.pull(true); });
-    window.addEventListener('online', () => this.flush());
+    window.addEventListener('online', () => { if (this.user) { this.flush(); this.pull(true); } });
+    window.addEventListener('offline', () => { if (this.user) this.setStatus('offline'); });
     return true;
   },
 
@@ -52,22 +53,32 @@ const Cloud = {
     }
   },
 
+  /* errore dovuto alla mancanza di rete (non va mostrato come guasto) */
+  errMsg(error) { return this.isOffline(error) ? 'Serve la connessione per questa azione' : 'Errore: ' + error.message; },
+  isOffline(error) { return !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed/i.test(error?.message || ''); },
+
   setStatus(s) {
     this.status = s;
     document.querySelectorAll('.cloud-status').forEach(el => { el.className = 'cloud-status ' + s; el.innerHTML = this.statusLabel(); });
   },
   statusLabel() {
-    return { locale: '◇ Solo su questo dispositivo', sync: '☁ Salvataggio…', ok: '☁ Salvato online', err: '⚠ Non salvato online — riprovo' }[this.status] || '';
+    return { locale: '◇ Solo su questo dispositivo', sync: '☁ Salvataggio…', ok: '☁ Salvato online', offline: '⌁ Senza rete — salvo al ritorno', err: '⚠ Non salvato online — riprovo' }[this.status] || '';
   },
 
   /* ---------------- sincronizzazione eroi ---------------- */
   async pull(quiet) {
     if (!this.user) return;
+    await this.removePending();
     const { data, error } = await this.sb.from('heroes').select('id,data,updated_at').eq('owner', this.user.id);
-    if (error) { this.setStatus('err'); if (!quiet) App.toast('Errore nel caricare gli eroi: ' + error.message); return; }
+    if (error) {
+      if (this.isOffline(error)) { this.setStatus('offline'); return; }
+      this.setStatus('err'); if (!quiet) App.toast('Errore nel caricare gli eroi: ' + error.message); return;
+    }
     const local = new Map(App.heroes.map(h => [h.id, h]));
     const merged = [];
+    const deleting = JSON.parse(localStorage.getItem('cronache_da_cancellare:' + this.user.id) || '[]');
     data.forEach(row => {
+      if (deleting.includes(row.id)) return;
       const l = local.get(row.id), r = row.data;
       const pick = l && (l._updated || 0) > (r._updated || 0) ? l : r;
       merged.push(pick);
@@ -105,7 +116,7 @@ const Cloud = {
     Store.save(App.heroes);
     const { error } = await this.sb.from('heroes').upsert(rows);
     if (error) {
-      this.setStatus('err');
+      this.setStatus(this.isOffline(error) ? 'offline' : 'err');
       if (/party|policy|row-level/i.test(error.message)) App.toast('Non fai parte di quella compagnia');
       clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 15000);
       return;
@@ -117,8 +128,22 @@ const Cloud = {
   async remove(id) {
     if (!this.user) return;
     const { error } = await this.sb.from('heroes').delete().eq('id', id).eq('owner', this.user.id);
-    if (error) App.toast('Errore nel cancellare online: ' + error.message);
     this.synced.delete(id);
+    if (!error) return;
+    if (!this.isOffline(error)) { App.toast('Errore nel cancellare online: ' + error.message); return; }
+    // senza rete: la cancellazione si ripete appena torna la connessione
+    const key = 'cronache_da_cancellare:' + this.user.id;
+    const pending = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!pending.includes(id)) pending.push(id);
+    localStorage.setItem(key, JSON.stringify(pending));
+  },
+
+  async removePending() {
+    const key = 'cronache_da_cancellare:' + this.user.id;
+    const pending = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!pending.length) return;
+    const { error } = await this.sb.from('heroes').delete().in('id', pending).eq('owner', this.user.id);
+    if (!error) localStorage.removeItem(key);
   },
 
   /* eroi creati prima di avere un account */
@@ -143,36 +168,45 @@ const Cloud = {
   /* ---------------- compagnie ---------------- */
   async loadParties() {
     if (!this.user) return;
+    const key = 'cronache_compagnie:' + this.user.id;
     const { data, error } = await this.sb.from('parties').select('id,name,code,owner,created_at').order('created_at');
-    if (!error) this.parties = data;
+    if (!error) { this.parties = data; localStorage.setItem(key, JSON.stringify(data)); return; }
+    try { this.parties = JSON.parse(localStorage.getItem(key)) || []; } catch { this.parties = []; }
   },
   async createParty(name) {
     const { data, error } = await this.sb.rpc('create_party', { p_name: name });
-    if (error) { App.toast('Errore: ' + error.message); return null; }
+    if (error) { App.toast(this.errMsg(error)); return null; }
     await this.loadParties(); return data;
   },
   async joinParty(code) {
     const { data, error } = await this.sb.rpc('join_party', { p_code: code });
-    if (error) { App.toast(/non valido/i.test(error.message) ? 'Codice non valido' : 'Errore: ' + error.message); return null; }
+    if (error) { App.toast(/non valido/i.test(error.message) ? 'Codice non valido' : this.errMsg(error)); return null; }
     await this.loadParties(); return data;
   },
   async leaveParty(id) {
     App.heroes.forEach(h => { if (h.partyId === id) h.partyId = null; });
     await this.flush();
     const { error } = await this.sb.from('party_members').delete().eq('party_id', id).eq('user_id', this.user.id);
-    if (error) { App.toast('Errore: ' + error.message); return; }
+    if (error) { App.toast(this.errMsg(error)); return; }
     await this.loadParties();
   },
   async deleteParty(id) {
     const { error } = await this.sb.from('parties').delete().eq('id', id).eq('owner', this.user.id);
-    if (error) { App.toast('Errore: ' + error.message); return; }
+    if (error) { App.toast(this.errMsg(error)); return; }
     App.heroes.forEach(h => { if (h.partyId === id) h.partyId = null; });
     await this.loadParties();
   },
   async partyHeroes(id) {
     const { data, error } = await this.sb.from('heroes').select('id,owner,data,updated_at').eq('party_id', id);
-    if (error) { App.toast('Errore: ' + error.message); return this.partyCache[id] || []; }
-    this.partyCache[id] = data; return data;
+    const key = 'cronache_compagnia:' + id;
+    if (error) {
+      if (!this.isOffline(error)) App.toast(this.errMsg(error));
+      if (this.partyCache[id]) return this.partyCache[id];
+      try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; }
+    }
+    this.partyCache[id] = data;
+    try { localStorage.setItem(key, JSON.stringify(data)); } catch { }
+    return data;
   },
   partyName(id) { return this.parties.find(p => p.id === id)?.name; },
 };
